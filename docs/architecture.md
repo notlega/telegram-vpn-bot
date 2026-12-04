@@ -47,15 +47,16 @@ Plus one scheduled handler, `reconcile`, bound to a two-minute cron trigger.
 
 ### Restart
 
-`/restart` reboots a running instance in place, by ip argument or button prompt.
+`/restart` reboots a running instance in place, by ip, name or button prompt.
 The disk, ip and credentials are untouched, so the `vless://` link keeps working
 once Xray comes back through its enabled systemd unit.
 
 linode accepts the reboot request before the server is actually back, so the bot
 tracks completion: the record carries `rebootedAt` while a reboot is in flight,
-the cron sweep confirms the chat message (`✅ … restarted in 42 s`) once linode
-reports `running` again — with a 30 second grace so the stale pre-reboot
-`running` status cannot count — and warns if nothing confirms within 10 minutes.
+the cron sweep confirms the chat message (`✅ … back online in 42 s`) once
+linode reports `running` again — with a 30 second grace so the stale pre-reboot
+`running` status cannot count — resends the link and QR code, and warns if
+nothing confirms within 10 minutes.
 
 There is no pause command. Linode bills a powered-off instance the same as a
 running one, so pausing saved nothing and only added a state to track. Only
@@ -91,6 +92,7 @@ cache:types               -> plan price         (24 h ttl)
 | Field                                               | Meaning                                   |
 | --------------------------------------------------- | ----------------------------------------- |
 | `id`                                                | linode instance id                        |
+| `name`                                              | operator-visible name, `hinjourn-tokyo-1` |
 | `region`, `regionLabel`                             | `jp-tyo-3` / Tokyo etc.                   |
 | `ip`                                                | reported by callback (or linode fallback) |
 | `state`                                             | `provisioning` \| `ready` \| `failed`     |

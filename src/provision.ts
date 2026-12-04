@@ -1,6 +1,6 @@
 import type { Env, InstanceRecord, Region } from "./env";
 import { generateRealityKeyPair, generateShortId, generateUuid, randomHex } from "./keys";
-import { saveInstance } from "./kv";
+import { listInstanceRecords, saveInstance } from "./kv";
 import {
   createInstance,
   getType,
@@ -100,6 +100,53 @@ export function findRegion(env: Env, id: string): Region | undefined {
 }
 
 /**
+ * turns a telegram username into a name fragment
+ *
+ * @param username — telegram handle, or `undefined` when the account has none
+ * @param firstName — fallback shown when no handle exists
+ * @returns lowercase `a-z0-9_-` slug, `user` when both inputs are empty
+ */
+export function nameSlug(username?: string, firstName?: string): string {
+  const source = username ?? firstName ?? "";
+  const slug = source.toLowerCase().replace(/[^a-z0-9_-]+/g, "");
+
+  return slug || "user";
+}
+
+/**
+ * builds the operator-visible name for a new server
+ *
+ * explicit names win. otherwise the scheme is `<username>-<region>-<count+1>`
+ * with the region label lowercased and the count taken from servers already
+ * tracked in the same region
+ *
+ * @param env — worker bindings
+ * @param region — region the server is created in
+ * @param explicit — name typed after the region argument, or `undefined`
+ * @param username — telegram handle of the operator
+ * @param firstName — fallback when the operator has no handle
+ * @returns the name stamped on the record
+ */
+export async function resolveServerName(
+  env: Env,
+  region: Region,
+  explicit?: string,
+  username?: string,
+  firstName?: string,
+): Promise<string> {
+  const chosen = explicit?.trim();
+
+  if (chosen) {
+    return chosen;
+  }
+
+  const records = await listInstanceRecords(env.KV);
+  const count = records.filter((record) => record.region === region.id).length;
+
+  return `${nameSlug(username, firstName)}-${region.label.toLowerCase()}-${count + 1}`;
+}
+
+/**
  * creates a linode instance and registers it for reconciliation
  *
  * generates a fresh key pair, uuid and short id, confirms the configured image
@@ -110,6 +157,7 @@ export function findRegion(env: Env, id: string): Region | undefined {
  * @param chatId — chat that should receive the status updates
  * @param messageId — status message the bot edits when the server is ready
  * @param region — region selected by the operator
+ * @param name — operator-visible name, already resolved by the caller
  * @returns the newly stored instance record
  * @throws {Error} when the image is unknown or lacks cloud-init support, or
  *   linode refuses the request
@@ -120,6 +168,7 @@ export async function provisionServer(
   chatId: number,
   messageId: number,
   region: Region,
+  name: string,
 ): Promise<InstanceRecord> {
   const images = await loadImages(env);
   const image = pickImage(images, env.IMAGE);
@@ -166,6 +215,7 @@ export async function provisionServer(
 
   const record: InstanceRecord = {
     id: String(instance.id),
+    name,
     region: region.id,
     regionLabel: region.label,
     ip: instance.ipv4[0] ?? "pending",
@@ -196,7 +246,7 @@ export async function provisionServer(
  */
 export function describeProvisioning(record: InstanceRecord): string {
   return [
-    `🛠 creating ${record.regionLabel} server`,
+    `🛠 creating ${record.name ?? record.regionLabel} server`,
     `instance: ${record.id}`,
     "",
     "installing Xray, this takes ~2 minutes",

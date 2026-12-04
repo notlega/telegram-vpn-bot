@@ -1,4 +1,4 @@
-import { type Api, Bot, type Context, InlineKeyboard } from "grammy";
+import { type Api, Bot, type Context, InlineKeyboard, InputFile } from "grammy";
 import type { Env, InstanceRecord, Region } from "./env";
 import { deleteInstanceRecord, getInstance, listInstanceRecords, saveInstance } from "./kv";
 import { destroyInstance, listInstances, ProviderError, rebootInstance } from "./linode";
@@ -8,7 +8,10 @@ import {
   costNoteFallback,
   destroyedMessage,
   destroyPrompt,
-  statusMessage,
+  recordLink,
+  serverName,
+  statusDetailMessage,
+  statusListMessage,
 } from "./messages";
 import {
   describeProvisioning,
@@ -16,7 +19,9 @@ import {
   loadTypePrice,
   parseRegions,
   provisionServer,
+  resolveServerName,
 } from "./provision";
+import { qrPng } from "./qr";
 
 /**
  * builds the help text
@@ -28,10 +33,10 @@ function welcomeText(priceLine?: string): string {
   const lines = [
     "telegram-vpn-bot",
     "",
-    "/create — create a VLESS + REALITY server",
-    "/restart — reboot a server",
-    "/destroy — destroy a server",
-    "/status — list tracked servers",
+    "/create [region] [name] — create a VLESS + REALITY server",
+    "/restart [ip|name] — reboot a server",
+    "/destroy [ip|name] — destroy a server",
+    "/status [ip|name] — list servers or show one",
   ];
 
   if (priceLine) {
@@ -55,10 +60,26 @@ function errorText(error: unknown): string {
  * renders the one-line server label used on inline buttons
  *
  * @param record — tracked instance
- * @returns `region · ip`
+ * @returns `name (ip)`
  */
 function serverLabel(record: InstanceRecord): string {
-  return `${record.regionLabel} · ${record.ip}`;
+  return `${serverName(record)} (${record.ip})`;
+}
+
+/**
+ * finds a tracked server by ip, then by name
+ *
+ * @param records — records to search
+ * @param target — ip address or server name typed by the operator
+ * @returns the first match, or `undefined`
+ */
+function findTarget(records: InstanceRecord[], target: string): InstanceRecord | undefined {
+  const value = target.toLowerCase();
+
+  return (
+    records.find((record) => record.ip === target) ??
+    records.find((record) => serverName(record).toLowerCase() === value)
+  );
 }
 
 /**
@@ -134,6 +155,7 @@ async function performDestroy(context: Context, env: Env, record: InstanceRecord
  * @param publicUrl — worker origin used for the completion callback
  * @param chatId — chat that receives progress updates
  * @param region — region to deploy in
+ * @param name — resolved server name
  */
 async function startProvision(
   api: Api,
@@ -141,11 +163,19 @@ async function startProvision(
   publicUrl: string,
   chatId: number,
   region: Region,
+  name: string,
 ): Promise<void> {
-  const placeholder = await api.sendMessage(chatId, `🛠 creating ${region.label} server…`);
+  const placeholder = await api.sendMessage(chatId, `🛠 creating ${name} server…`);
 
   try {
-    const record = await provisionServer(env, publicUrl, chatId, placeholder.message_id, region);
+    const record = await provisionServer(
+      env,
+      publicUrl,
+      chatId,
+      placeholder.message_id,
+      region,
+      name,
+    );
 
     await api.editMessageText(chatId, placeholder.message_id, describeProvisioning(record));
   } catch (error) {
@@ -201,34 +231,52 @@ export function createBot(env: Env, publicUrl: string): Bot {
       return;
     }
 
+    const [regionArg, ...rest] = argument.split(/\s+/);
     const region =
-      findRegion(env, argument) ??
+      findRegion(env, regionArg ?? "") ??
       parseRegions(env).find(
-        (candidate) => candidate.label.toLowerCase() === argument.toLowerCase(),
+        (candidate) => candidate.label.toLowerCase() === (regionArg ?? "").toLowerCase(),
       );
 
     if (!region) {
       await context.reply(
-        `unknown region "${argument}". try: ${parseRegions(env)
+        `unknown region "${regionArg}". try: ${parseRegions(env)
           .map((r) => r.id)
-          .join(", ")}`,
+          .join(", ")}.`,
       );
       return;
     }
 
-    await startProvision(context.api, env, publicUrl, context.chat.id, region);
+    const name = await resolveServerName(
+      env,
+      region,
+      rest.join(" "),
+      context.from?.username,
+      context.from?.first_name,
+    );
+
+    await startProvision(context.api, env, publicUrl, context.chat.id, region, name);
   });
 
   bot.callbackQuery(/^create:(.+)$/, async (context) => {
     const region = findRegion(env, context.match[1] ?? "");
 
-    await context.answerCallbackQuery(region ? `creating ${region.label}…` : "unknown region.");
+    await context.answerCallbackQuery();
 
     if (!region || !context.chat) {
+      await context.reply(`❓ unknown region "${context.match[1] ?? ""}".`).catch(() => undefined);
       return;
     }
 
-    await startProvision(context.api, env, publicUrl, context.chat.id, region);
+    const name = await resolveServerName(
+      env,
+      region,
+      undefined,
+      context.from?.username,
+      context.from?.first_name,
+    );
+
+    await startProvision(context.api, env, publicUrl, context.chat.id, region, name);
   });
 
   bot.command("restart", async (context) => {
@@ -236,10 +284,10 @@ export function createBot(env: Env, publicUrl: string): Bot {
     const records = await listInstanceRecords(env.KV);
 
     if (argument) {
-      const record = records.find((candidate) => candidate.ip === argument);
+      const record = findTarget(records, argument);
 
       if (record?.state !== "ready") {
-        await context.reply(`❓ no running server with ip ${argument}.`);
+        await context.reply(`❓ no running server with ip or name ${argument}.`);
       } else {
         await startReboot(context, env, record);
       }
@@ -266,8 +314,12 @@ export function createBot(env: Env, publicUrl: string): Bot {
   bot.callbackQuery(/^restart:(.+)$/, async (context) => {
     const record = await getInstance(env.KV, context.match[1] ?? "");
 
+    await context.answerCallbackQuery();
+
     if (record?.state !== "ready") {
-      await context.answerCallbackQuery("server is not running.");
+      await context
+        .reply("❓ that server is no longer running.")
+        .catch((error) => console.warn("restart notice failed", error));
       return;
     }
 
@@ -279,10 +331,10 @@ export function createBot(env: Env, publicUrl: string): Bot {
     const records = await listInstanceRecords(env.KV);
 
     if (argument) {
-      const record = records.find((candidate) => candidate.ip === argument);
+      const record = findTarget(records, argument);
 
       if (!record) {
-        await context.reply(`❓ no server with ip ${argument}.`);
+        await context.reply(`❓ no server with ip or name ${argument}.`);
       } else {
         await performDestroy(context, env, record);
       }
@@ -307,12 +359,14 @@ export function createBot(env: Env, publicUrl: string): Bot {
   bot.callbackQuery(/^destroy:(.+)$/, async (context) => {
     const record = await getInstance(env.KV, context.match[1] ?? "");
 
+    await context.answerCallbackQuery();
+
     if (!record) {
-      await context.answerCallbackQuery("server is gone.");
+      await context
+        .reply("❓ that server is already gone.")
+        .catch((error) => console.warn("destroy notice failed", error));
       return;
     }
-
-    await context.answerCallbackQuery();
     const price = await loadTypePrice(env);
     const keyboard = new InlineKeyboard()
       .text("Yes, destroy", `confirm:${record.id}`)
@@ -329,23 +383,25 @@ export function createBot(env: Env, publicUrl: string): Bot {
     const id = context.match[1] ?? "";
     const record = await getInstance(env.KV, id);
 
+    await context.answerCallbackQuery();
+
     if (!record) {
-      await context.answerCallbackQuery("already gone.");
+      await context
+        .reply("❓ that server is already gone.")
+        .catch((error) => console.warn("destroy notice failed", error));
       return;
     }
 
-    await context.answerCallbackQuery("🗑 destroying…");
     await performDestroy(context, env, record);
   });
 
   bot.callbackQuery(/^cancel:(.+)$/, async (context) => {
-    await context.answerCallbackQuery("cancelled.");
-    await context
-      .editMessageText("cancelled.")
-      .catch((error) => console.warn("cancel notice failed", error));
+    await context.answerCallbackQuery();
+    await context.reply("cancelled.").catch((error) => console.warn("cancel notice failed", error));
   });
 
   bot.command("status", async (context) => {
+    const argument = context.match.trim();
     const records = await listInstanceRecords(env.KV);
     const live = new Map<string, string>();
 
@@ -358,7 +414,29 @@ export function createBot(env: Env, publicUrl: string): Bot {
     }
 
     const price = await loadTypePrice(env);
-    await context.reply(statusMessage(records, live, price ?? undefined));
+
+    if (!argument) {
+      await context.reply(statusListMessage(records, live, price ?? undefined));
+      return;
+    }
+
+    const record = findTarget(records, argument);
+
+    if (!record) {
+      await context.reply(`❓ no server with ip or name ${argument}.`);
+      return;
+    }
+
+    await context.reply(statusDetailMessage(record, live.get(record.id), price ?? undefined), {
+      parse_mode: "HTML",
+    });
+
+    const png = await qrPng(recordLink(record));
+    await context
+      .replyWithPhoto(new InputFile(png, `vpn-${record.id}.png`), {
+        caption: `${serverName(record)} · ${record.ip}`,
+      })
+      .catch((error) => console.warn("status qr photo send failed", error));
   });
 
   bot.catch(async (error) => {

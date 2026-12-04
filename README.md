@@ -8,18 +8,24 @@ out, fresh credentials per server, no always-on process to babysit.
 
 ## What it does
 
-- `/create [region]`: provision a server (Tokyo / Osaka / Singapore) in a
-  region passed as an argument, or via a button prompt. The bot waits for the
-  box to bootstrap Xray, then posts the `vless://` link in a copyable code
+- `/create [region] [name]`: provision a server (Tokyo / Osaka / Singapore) in
+  a region passed as an argument, or via a button prompt. names default to
+  `<username>-<region>-<n>`, for example `hinjourn-tokyo-1`. The bot waits for
+  the box to bootstrap Xray, then posts the `vless://` link in a copyable code
   block and a QR code.
-- `/restart [ip]`: reboot a server by ip, or pick one from a prompt. disk, ip
-  and credentials stay, and the link keeps working after reboot. The bot
-  confirms in chat when the server is back, with the time it took.
-- `/destroy [ip]`: destroy a tracked instance by ip without further prompts,
-  or pick one from a prompt (two-step confirmation there). both show the
-  lifetime cost.
-- `/status`: tracked servers with age, live power state and accrued cost in us
-  dollars, plus a fleet total.
+- `/restart [ip|name]`: reboot a server, or pick one from a prompt. disk, ip
+  and credentials stay, and the link keeps working after reboot. When the
+  server answers again the bot reports how long it took and resends the link
+  and QR code.
+- `/destroy [ip|name]`: destroy a tracked instance without further prompts, or
+  pick one from a prompt (two-step confirmation there). both show the lifetime
+  cost.
+- `/status [ip|name]`: whole fleet as one short line per server with the total
+  accrued cost in us dollars, or one server in detail with its link and QR
+  code.
+
+Server names are fixed at creation. To rebrand, destroy and recreate.
+
 - `/start`, `/help`: command list plus the hourly and monthly price of the
   current plan, quoted in us dollars, the currency linode bills in.
 

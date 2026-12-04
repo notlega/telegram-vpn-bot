@@ -125,7 +125,7 @@ is gui-only — no api can change it.
 4. Import the link in a client (see [Clients](clients)) and load `ifconfig.me`. It
    must show the new server IP
 5. Bot `/status` → shows `ready`
-6. Bot `/restart <ip>` → bot confirms in chat when the server is back, with the time it took
+6. Bot `/restart <ip>` → bot reports how long the server took to come back and resends the link and QR code
 7. Bot `/destroy` → confirm → instance disappears from the linode console
 
 If step 4 fails, open the instance in the linode lish console and read

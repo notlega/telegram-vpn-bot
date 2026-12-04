@@ -14,6 +14,7 @@ import {
   recordLink,
   restartedMessage,
   restartUnconfirmedMessage,
+  serverName,
 } from "./messages";
 import { qrPng } from "./qr";
 
@@ -54,6 +55,46 @@ async function replaceOrSend(
 }
 
 /**
+ * sends the QR code for an instance
+ *
+ * @param api — grammY API client
+ * @param record — record with a resolved IP and credentials
+ * @param link — the `vless://` link the QR encodes
+ */
+async function sendQr(api: Api, record: InstanceRecord, link: string): Promise<void> {
+  const png = await qrPng(link);
+  await api
+    .sendPhoto(record.chatId, new InputFile(png, `vpn-${record.id}.png`), {
+      caption: `${serverName(record)} · ${record.ip}`,
+    })
+    .catch((error) => console.warn("qr photo send failed", error));
+}
+
+/**
+ * sends a fresh import bundle: the link message and the QR code
+ *
+ * used when a restarted server comes back, so the operator does not have to
+ * scroll back for credentials that never changed
+ *
+ * @param api — grammY API client
+ * @param record — instance with a resolved ip and credentials
+ * @param note — optional warning shown above the link
+ */
+export async function sendReadyBundle(
+  api: Api,
+  record: InstanceRecord,
+  note?: string,
+): Promise<void> {
+  const link = recordLink(record);
+
+  await api
+    .sendMessage(record.chatId, readyMessage(record, link, note), { parse_mode: "HTML" })
+    .catch((error) => console.warn("ready message send failed", error));
+
+  await sendQr(api, record, link);
+}
+
+/**
  * announces a ready server: edits the status message, then sends the QR code
  *
  * @param env — worker bindings
@@ -68,12 +109,7 @@ export async function publishReady(env: Env, record: InstanceRecord, note?: stri
     parse_mode: "HTML",
   });
 
-  const png = await qrPng(link);
-  await bot.api
-    .sendPhoto(record.chatId, new InputFile(png, `vpn-${record.region}.png`), {
-      caption: `${record.regionLabel} · ${record.ip}`,
-    })
-    .catch((error) => console.warn("qr photo send failed", error));
+  await sendQr(bot.api, record, link);
 }
 
 /**
@@ -239,6 +275,9 @@ async function reconcileReboots(env: Env, ids: string[]): Promise<void> {
     if (status === "running" && elapsed > REBOOT_GRACE_MS) {
       await saveInstance(env.KV, { ...record, rebootedAt: undefined });
       await replaceOrSend(api, record, restartedMessage(record, elapsed));
+      await sendReadyBundle(api, record).catch((error) =>
+        console.error("restart bundle failed", error),
+      );
       continue;
     }
 

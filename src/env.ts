@@ -40,6 +40,9 @@ export interface InstanceRecord {
   /** linode instance id */
   id: string;
 
+  /** operator-visible name such as `hinjourn-tokyo-1`; absent on older records */
+  name?: string;
+
   /** linode region id the instance was created in, for example `jp-tyo-3` */
   region: string;
 

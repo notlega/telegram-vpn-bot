@@ -2,12 +2,19 @@
 
 ## Daily use
 
-| Task             | Do this                           |
-| ---------------- | --------------------------------- |
-| New server       | `/create [region]`                |
-| Restart a server | `/restart <ip>` or pick           |
-| Check fleet      | `/status`                         |
-| Remove a server  | `/destroy <ip>` or pick → confirm |
+| Task             | Do this                                 |
+| ---------------- | --------------------------------------- |
+| New server       | `/create [region] [name]`               |
+| Restart a server | `/restart <ip\|name>` or pick           |
+| Check fleet      | `/status`                               |
+| Inspect one      | `/status <ip\|name>`                    |
+| Remove a server  | `/destroy <ip\|name>` or pick → confirm |
+
+New servers are named `<username>-<region>-<n>` unless a name follows the
+region, and the name is fixed at creation; destroy and recreate to rebrand.
+Commands that take a target accept either the ip or the name. After a restart
+the bot reports how long the server took to come back and resends the link and
+QR code.
 
 Provisioning takes roughly 2 minutes: instance boot (~30 s), `apt-get` + Xray
 download (~60 s), callback. The bot edits its status message when done.
