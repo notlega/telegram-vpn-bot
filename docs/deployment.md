@@ -107,7 +107,10 @@ bun run set-webhook -- <workers-url>
 ```
 
 Expected: `webhook set: ... (secret token enabled)` and a `command menu set:`
-line listing `/create`, `/restart`, `/destroy`, `/status`.
+line listing `/create`, `/restart`, `/destroy`, `/status`. The menu descriptions
+carry the optional params (`/create [name]`, `/restart [ip|name]`,
+`/destroy [ip|name]`, `/status [ip|name]`) because Telegram command names
+allow only lowercase letters, digits and underscores.
 
 ## 8. Restrict access in BotFather
 
