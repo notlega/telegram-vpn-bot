@@ -83,6 +83,7 @@ inst:<instance-id>        -> InstanceRecord JSON
 secret:<callback-token>   -> "<instance-id>"   (only while provisioning)
 pending                   -> ["<id>", …]        (ids still provisioning)
 rebooting                 -> ["<id>", …]        (ids waiting for a restart confirmation)
+count:<region-id>         -> "<n>"              (name counter per region)
 cache:images              -> image catalogue    (24 h ttl)
 cache:types               -> plan price         (24 h ttl)
 ```
@@ -102,7 +103,10 @@ cache:types               -> plan price         (24 h ttl)
 | `createdAt`, `readyAt`, `rebootedAt`, `error`       | bookkeeping                               |
 | `priceHourly`, `priceMonthly`                       | plan price stamped at creation, cost copy |
 
-The `secret` index exists so the callback can authenticate without exposing the
+The `count:<region-id>` key exists because KV list results are edge-cached for
+up to a minute, so two quick creates in one region saw the same stale record
+set and both picked `-1`. a read-after-write on the counter key stays fresh at
+the writing location. The `secret` index exists so the callback can authenticate without exposing the
 instance id. It is written only while a record is provisioning and deleted on
 every later save, so a token cannot be replayed. `cache:images` spares a
 500-entry Linode image fetch on every `/create`; the catalogue changes rarely,

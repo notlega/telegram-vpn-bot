@@ -1,6 +1,6 @@
 import type { Env, InstanceRecord, Region } from "./env";
 import { generateRealityKeyPair, generateShortId, generateUuid, randomHex } from "./keys";
-import { listInstanceRecords, saveInstance } from "./kv";
+import { saveInstance } from "./kv";
 import {
   createInstance,
   getType,
@@ -114,15 +114,35 @@ export function nameSlug(username?: string, firstName?: string): string {
 }
 
 /**
+ * reads and bumps the per-region name counter
+ *
+ * the counter key exists because KV list results are edge-cached for up to a
+ * minute, which made two quick creates in one region pick the same number. a
+ * read-after-write on a single key is served fresh at the writing location
+ *
+ * @param env — worker bindings
+ * @param regionId — linode region id
+ * @returns the number to use for the next server in that region
+ */
+async function nextCount(env: Env, regionId: string): Promise<number> {
+  const key = `count:${regionId}`;
+  const stored = Number((await env.KV.get(key)) ?? 0);
+  const next = Math.max(1, stored + 1);
+
+  await env.KV.put(key, String(next));
+
+  return next;
+}
+
+/**
  * builds the operator-visible name for a new server
  *
- * explicit names win. otherwise the scheme is `<username>-<region>-<count+1>`
- * with the region label lowercased and the count taken from servers already
- * tracked in the same region
+ * explicit names win. otherwise the scheme is `<username>-<region>-<n>` with
+ * the region label lowercased and `n` counted per region
  *
  * @param env — worker bindings
  * @param region — region the server is created in
- * @param explicit — name typed after the region argument, or `undefined`
+ * @param explicit — name typed after the command, or `undefined`
  * @param username — telegram handle of the operator
  * @param firstName — fallback when the operator has no handle
  * @returns the name stamped on the record
@@ -140,10 +160,7 @@ export async function resolveServerName(
     return chosen;
   }
 
-  const records = await listInstanceRecords(env.KV);
-  const count = records.filter((record) => record.region === region.id).length;
-
-  return `${nameSlug(username, firstName)}-${region.label.toLowerCase()}-${count + 1}`;
+  return `${nameSlug(username, firstName)}-${region.label.toLowerCase()}-${await nextCount(env, region.id)}`;
 }
 
 /**

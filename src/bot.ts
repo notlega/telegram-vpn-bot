@@ -33,7 +33,7 @@ function welcomeText(priceLine?: string): string {
   const lines = [
     "telegram-vpn-bot",
     "",
-    "/create [region] [name] — create a VLESS + REALITY server",
+    "/create [name] — create a VLESS + REALITY server",
     "/restart [ip|name] — reboot a server",
     "/destroy [ip|name] — destroy a server",
     "/status [ip|name] — list servers or show one",
@@ -214,52 +214,30 @@ export function createBot(env: Env, publicUrl: string): Bot {
   });
 
   bot.command("create", async (context) => {
-    const argument = context.match.trim();
+    const name = context.match.trim().split(/\s+/).join(" ");
 
-    if (!argument) {
-      const keyboard = new InlineKeyboard();
-
-      parseRegions(env).forEach((region, index) => {
-        if (index > 0 && index % 2 === 0) {
-          keyboard.row();
-        }
-
-        keyboard.text(region.label, `create:${region.id}`);
-      });
-
-      await context.reply("🌐 choose a region:", { reply_markup: keyboard });
+    if (name.length > 32) {
+      await context.reply("❓ names are limited to 32 characters.");
       return;
     }
 
-    const [regionArg, ...rest] = argument.split(/\s+/);
-    const region =
-      findRegion(env, regionArg ?? "") ??
-      parseRegions(env).find(
-        (candidate) => candidate.label.toLowerCase() === (regionArg ?? "").toLowerCase(),
-      );
+    const keyboard = new InlineKeyboard();
 
-    if (!region) {
-      await context.reply(
-        `unknown region "${regionArg}". try: ${parseRegions(env)
-          .map((r) => r.id)
-          .join(", ")}.`,
-      );
-      return;
-    }
+    parseRegions(env).forEach((region, index) => {
+      if (index > 0 && index % 2 === 0) {
+        keyboard.row();
+      }
 
-    const name = await resolveServerName(
-      env,
-      region,
-      rest.join(" "),
-      context.from?.username,
-      context.from?.first_name,
-    );
+      keyboard.text(region.label, `create:${region.id}:${encodeURIComponent(name || "-")}`);
+    });
 
-    await startProvision(context.api, env, publicUrl, context.chat.id, region, name);
+    await context.reply("🌐 choose a region:", { reply_markup: keyboard });
   });
 
-  bot.callbackQuery(/^create:(.+)$/, async (context) => {
+  bot.callbackQuery(/^create:([^:]+):(.*)$/, async (context) => {
     const region = findRegion(env, context.match[1] ?? "");
+    const wanted = decodeURIComponent(context.match[2] ?? "");
+    const explicit = wanted === "-" ? undefined : wanted;
 
     await context.answerCallbackQuery();
 
@@ -271,7 +249,7 @@ export function createBot(env: Env, publicUrl: string): Bot {
     const name = await resolveServerName(
       env,
       region,
-      undefined,
+      explicit,
       context.from?.username,
       context.from?.first_name,
     );

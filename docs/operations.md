@@ -4,14 +4,16 @@
 
 | Task             | Do this                                 |
 | ---------------- | --------------------------------------- |
-| New server       | `/create [region] [name]`               |
+| New server       | `/create [name]` → pick a region        |
 | Restart a server | `/restart <ip\|name>` or pick           |
 | Check fleet      | `/status`                               |
 | Inspect one      | `/status <ip\|name>`                    |
 | Remove a server  | `/destroy <ip\|name>` or pick → confirm |
 
 New servers are named `<username>-<region>-<n>` unless a name follows the
-region, and the name is fixed at creation; destroy and recreate to rebrand.
+command, and the name is fixed at creation; destroy and recreate to rebrand.
+The region prompt appears on every `/create`, so the name argument cannot be
+confused with a region.
 Commands that take a target accept either the ip or the name. After a restart
 the bot reports how long the server took to come back and resends the link and
 QR code.

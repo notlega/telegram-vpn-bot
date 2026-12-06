@@ -8,8 +8,8 @@ out, fresh credentials per server, no always-on process to babysit.
 
 ## What it does
 
-- `/create [region] [name]`: provision a server (Tokyo / Osaka / Singapore) in
-  a region passed as an argument, or via a button prompt. names default to
+- `/create [name]`: pick a region (Tokyo / Osaka / Singapore) from the button
+  prompt that follows, then the bot provisions there. names default to
   `<username>-<region>-<n>`, for example `hinjourn-tokyo-1`. The bot waits for
   the box to bootstrap Xray, then posts the `vless://` link in a copyable code
   block and a QR code.

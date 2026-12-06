@@ -39,7 +39,7 @@ export interface VlessParams {
  * @returns a `vless://` URL. treat it as a bearer credential
  * @example
  * buildVlessLink({ host: "203.0.113.10", uuid, publicKey, shortId, sni, label });
- * // vless://<uuid>@203.0.113.10:443?type=tcp&security=reality&…#VPN-Seoul
+ * // vless://<uuid>@203.0.113.10:443?type=tcp&security=reality&…#Seoul
  */
 export function buildVlessLink(params: VlessParams): string {
   const port = params.port ?? 443;

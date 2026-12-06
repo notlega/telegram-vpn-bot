@@ -159,7 +159,7 @@ export function recordLink(record: InstanceRecord): string {
     publicKey: record.publicKey,
     shortId: record.shortId,
     sni: record.sni,
-    label: `VPN-${serverName(record).replace(/\s+/g, "")}`,
+    label: serverName(record).replace(/\s+/g, ""),
   });
 }
 

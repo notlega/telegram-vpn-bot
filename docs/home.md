@@ -6,12 +6,12 @@ API out, fresh credentials per server, no always-on process to babysit.
 
 ## What it does
 
-| Command                   | Action                                                                                                                                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/create [region] [name]` | provision a server (Tokyo / Osaka / Singapore) by region argument or button, named `<username>-<region>-<n>` by default, then get the `vless://` link in a copyable code block + QR code |
-| `/restart [ip]`           | reboot a server by ip or button; the link survives, and the bot reports the time the reboot took                                                                                         |     |
-| `/destroy [ip]`           | destroy a tracked instance by ip (no prompt) or by button (two-step confirmation); both report the lifetime cost                                                                         |
-| `/status [ip\|name]`      | fleet as one short line per server plus total accrued (usd), or one server in detail with its link and QR code                                                                           |
+| Command              | Action                                                                                                                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/create [name]`     | pick a region (Tokyo / Osaka / Singapore) from the button prompt after every run, name the server or let it default to `<username>-<region>-<n>`, then get the `vless://` link in a copyable code block + QR code |
+| `/restart [ip]`      | reboot a server by ip or button; the link survives, and the bot reports the time the reboot took                                                                                                                  |     |
+| `/destroy [ip]`      | destroy a tracked instance by ip (no prompt) or by button (two-step confirmation); both report the lifetime cost                                                                                                  |
+| `/status [ip\|name]` | fleet as one short line per server plus total accrued (usd), or one server in detail with its link and QR code                                                                                                    |
 
 Commands are slash-only. the bot registers no text matchers, so plain chat text
 never reaches a handler.
