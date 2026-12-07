@@ -37,10 +37,10 @@ type WebhookRequest =
 
 /** command menu shown by Telegram clients; mirrors the handlers in src/bot.ts */
 const COMMANDS: BotCommand[] = [
-  { command: "create", description: "create a server: /create [name], then pick a region" },
-  { command: "restart", description: "reboot a server: /restart [ip|name]" },
-  { command: "destroy", description: "destroy a server: /destroy [ip|name]" },
-  { command: "status", description: "list servers, or one in detail: /status [ip|name]" },
+  { command: "create", description: "create a server: [name]" },
+  { command: "restart", description: "reboot a server: [ip|name]" },
+  { command: "destroy", description: "destroy a server: [ip|name]" },
+  { command: "status", description: "list servers, or one in detail: [ip|name]" },
 ];
 
 /** reply envelope shared by every telegram api call */
